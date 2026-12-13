@@ -4,7 +4,7 @@ pipeline {
     environment {
         OWNER = 'mee001'
         REPO_NAME = 'app-source'
-        GITHUB_TOKEN = credentials('github-token')
+        GITHUB_TOKEN = credentials('github-token-latest')
     }
 
     stages {
@@ -20,9 +20,9 @@ pipeline {
                     echo "Branch: ${env.BRANCH_NAME}"
                     echo "PR Number: ${env.CHANGE_ID}"
                     echo "Commit: ${env.GIT_COMMIT}"
-                    if (env.CHANGE_ID) {
+                    if (!env.CHANGE_ID) {
                         sh """
-                        curl -s -H "Authorization: token ${GITHUB_TOKEN}" -H "Accept: application/vnd.github.v3+json" https://api.github.com/repos/${OWNER}/${REPO_NAME}/pulls/${env.CHANGE_ID} > pr.json
+                        curl -s -H "Authorization: token ${GITHUB_TOKEN_PSW}" -H "Accept: application/vnd.github.v3+json" https://api.github.com/repos/${OWNER}/${REPO_NAME}/pulls/${env.CHANGE_ID} > pr.json
                         cat pr.json
                         """
                     } else {
@@ -56,13 +56,13 @@ pipeline {
                     if (score >= 70) {
                         echo "Score >= 70 - Approving and Merging"
                         sh """
-                        curl -s -X POST -H "Authorization: token ${GITHUB_TOKEN}" -H "Accept: application/vnd.github.v3+json" https://api.github.com/repos/${OWNER}/${REPO_NAME}/pulls/${prNumber}/reviews -d '{"event":"APPROVE","body":"Auto-approved by Jenkins. Score: ${score}/100"}'
-                        curl -s -X PUT -H "Authorization: token ${GITHUB_TOKEN}" -H "Accept: application/vnd.github.v3+json" https://api.github.com/repos/${OWNER}/${REPO_NAME}/pulls/${prNumber}/merge -d '{"commit_title":"Auto-merge by Jenkins","merge_method":"merge"}'
+                        curl -s -X POST -H "Authorization: token ${GITHUB_TOKEN_PSW}" -H "Accept: application/vnd.github.v3+json" https://api.github.com/repos/${OWNER}/${REPO_NAME}/pulls/${prNumber}/reviews -d '{"event":"APPROVE","body":"Auto-approved by Jenkins. Score: ${score}/100"}'
+                        curl -s -X PUT -H "Authorization: token ${GITHUB_TOKEN_PSW}" -H "Accept: application/vnd.github.v3+json" https://api.github.com/repos/${OWNER}/${REPO_NAME}/pulls/${prNumber}/merge -d '{"commit_title":"Auto-merge by Jenkins","merge_method":"merge"}'
                         """
                     } else {
                         echo "Score < 70 - Requesting changes"
                         sh """
-                        curl -s -X POST -H "Authorization: token ${GITHUB_TOKEN}" -H "Accept: application/vnd.github.v3+json" https://api.github.com/repos/${OWNER}/${REPO_NAME}/pulls/${prNumber}/reviews -d '{"event":"REQUEST_CHANGES","body":"Auto-rejected by Jenkins. Score: ${score}/100"}'
+                        curl -s -X POST -H "Authorization: token ${GITHUB_TOKEN_PSW}" -H "Accept: application/vnd.github.v3+json" https://api.github.com/repos/${OWNER}/${REPO_NAME}/pulls/${prNumber}/reviews -d '{"event":"REQUEST_CHANGES","body":"Auto-rejected by Jenkins. Score: ${score}/100"}'
                         """
                         error("Evaluation failed. Score ${score} < 70. PR blocked.")
                     }
