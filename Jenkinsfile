@@ -1,35 +1,47 @@
 pipeline {
     agent any
+
     environment {
-        REPO2_URL = 'https://github.com/mee001/app-evaluation.git'
-        GITHUB_TOKEN = credentials('github-token-latest')
-        PR_NUMBER = "${env.CHANGE_ID}"
-        OWNER = 'mee001'
-        REPO_NAME = 'app-source'
+        OWNER = 'Ayushsrivastav-2006'
+        REPO_NAME = 'repo1-app'
+        GITHUB_TOKEN = credentials('github-token')
     }
+
     stages {
-        stage('Checkout PR Code - Repo 1') {
+        stage('Checkout') {
             steps {
                 checkout scm
-                sh 'ls -la'
             }
         }
-        stage('Fetch Evaluation Script - Repo 2') {
+
+        stage('Fetch Context') {
             steps {
-                dir('evaluation') {
-                    git url: "${REPO2_URL}", branch: 'main', credentialsId: 'github-token-latest'
-                    sh 'ls -la'
+                script {
+                    echo "Branch: ${env.BRANCH_NAME}"
+                    echo "PR Number: ${env.CHANGE_ID}"
+                    echo "Commit: ${env.GIT_COMMIT}"
+                    if (env.CHANGE_ID) {
+                        sh """
+                        curl -s -H "Authorization: token ${GITHUB_TOKEN}" -H "Accept: application/vnd.github.v3+json" https://api.github.com/repos/${OWNER}/${REPO_NAME}/pulls/${env.CHANGE_ID} > pr.json
+                        cat pr.json
+                        """
+                    } else {
+                        echo "Branch build, not PR - skipping PR fetch"
+                    }
                 }
             }
         }
+
         stage('Run Evaluation') {
             steps {
-                sh 'cp evaluation/evaluate.py ./evaluate.py'
-                sh 'python3 evaluate.py || true'
-                sh 'cat evaluation_report.txt'
-                archiveArtifacts artifacts: 'evaluation_report.*', allowEmptyArchive: true
+                sh """
+                ls -la
+                python3 evaluate.py || python3 evaluation.py || python3 scripts/evaluate.py
+                cat evaluation_report.json
+                """
             }
         }
+
         stage('Approve & Merge or Reject') {
             steps {
                 script {
@@ -37,18 +49,20 @@ pipeline {
                         echo "Branch build, not PR - skipping merge"
                         return
                     }
-                    def reportText = readFile file: 'evaluation_report.json'
-                    def report = new groovy.json.JsonSlurperClassic().parseText(reportText)
-                    def score = report.score.toInteger()
-                    echo "Score: ${score}"
+                    def prNumber = env.CHANGE_ID
+                    // No readJSON, No JsonSlurper - use python3 via shell, sandbox-safe
+                    def score = sh(script: "python3 -c \"import json; print(json.load(open('evaluation_report.json'))['score'])\"", returnStdout: true).trim().toInteger()
+                    echo "Score: ${score}/100 for PR ${prNumber}"
                     if (score >= 70) {
+                        echo "Score >= 70 - Approving and Merging"
                         sh """
-                        curl -s -X POST -H "Authorization: token ${GITHUB_TOKEN}" -H "Accept: application/vnd.github.v3+json" https://api.github.com/repos/${OWNER}/${REPO_NAME}/pulls/${PR_NUMBER}/reviews -d '{"event":"APPROVE","body":"Auto-approved by Jenkins. Score: ${score}/100"}'
-                        curl -s -X PUT -H "Authorization: token ${GITHUB_TOKEN}" -H "Accept: application/vnd.github.v3+json" https://api.github.com/repos/${OWNER}/${REPO_NAME}/pulls/${PR_NUMBER}/merge -d '{"commit_title":"Auto-merge by Jenkins","merge_method":"merge"}'
+                        curl -s -X POST -H "Authorization: token ${GITHUB_TOKEN}" -H "Accept: application/vnd.github.v3+json" https://api.github.com/repos/${OWNER}/${REPO_NAME}/pulls/${prNumber}/reviews -d '{"event":"APPROVE","body":"Auto-approved by Jenkins. Score: ${score}/100"}'
+                        curl -s -X PUT -H "Authorization: token ${GITHUB_TOKEN}" -H "Accept: application/vnd.github.v3+json" https://api.github.com/repos/${OWNER}/${REPO_NAME}/pulls/${prNumber}/merge -d '{"commit_title":"Auto-merge by Jenkins","merge_method":"merge"}'
                         """
                     } else {
+                        echo "Score < 70 - Requesting changes"
                         sh """
-                        curl -s -X POST -H "Authorization: token ${GITHUB_TOKEN}" -H "Accept: application/vnd.github.v3+json" https://api.github.com/repos/${OWNER}/${REPO_NAME}/pulls/${PR_NUMBER}/reviews -d '{"event":"REQUEST_CHANGES","body":"Auto-rejected by Jenkins. Score: ${score}/100"}'
+                        curl -s -X POST -H "Authorization: token ${GITHUB_TOKEN}" -H "Accept: application/vnd.github.v3+json" https://api.github.com/repos/${OWNER}/${REPO_NAME}/pulls/${prNumber}/reviews -d '{"event":"REQUEST_CHANGES","body":"Auto-rejected by Jenkins. Score: ${score}/100"}'
                         """
                         error("Evaluation failed. Score ${score} < 70. PR blocked.")
                     }
