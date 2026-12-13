@@ -2,9 +2,9 @@ pipeline {
     agent any
     environment {
         REPO2_URL = 'https://github.com/mee001/app-evaluation.git'
-        GITHUB_TOKEN = credentials('github-token')
+        GITHUB_TOKEN = credentials('github-token-latest')
         PR_NUMBER = "${env.CHANGE_ID}"
-        OWNER = 'YOUR-USERNAME'
+        OWNER = 'mee001'
         REPO_NAME = 'app-source'
     }
     stages {
@@ -17,7 +17,7 @@ pipeline {
         stage('Fetch Evaluation Script - Repo 2') {
             steps {
                 dir('evaluation') {
-                    git url: "${REPO2_URL}", branch: 'main', credentialsId: 'github-token'
+                    git url: "${REPO2_URL}", branch: 'main', credentialsId: 'github-token-latest'
                     sh 'ls -la'
                 }
             }
@@ -33,6 +33,10 @@ pipeline {
         stage('Approve & Merge or Reject') {
             steps {
                 script {
+                    if (!env.CHANGE_ID) {
+                        echo "Branch build, not PR - skipping merge"
+                        return
+                    }
                     def report = readJSON file: 'evaluation_report.json'
                     def score = report.score.toInteger()
                     echo "Score: ${score}"
