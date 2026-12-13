@@ -2,7 +2,7 @@ pipeline {
     agent any
 
     environment {
-        OWNER = 'Ayushsrivastav-2006'
+        OWNER = 'mee001'
         REPO_NAME = 'repo1-app'
         GITHUB_TOKEN = credentials('github-token')
     }
