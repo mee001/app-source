@@ -34,9 +34,12 @@ pipeline {
 
         stage('Run Evaluation') {
             steps {
+                dir('evaluation') {
+                    git url: 'https://github.com/mee001/app-evaluation.git', branch: 'main'
+                }
                 sh """
                 ls -la
-                python3 evaluate.py || python3 evaluation.py || python3 scripts/evaluate.py
+                python3 evaluation/evaluate.py
                 cat evaluation_report.json
                 """
             }
