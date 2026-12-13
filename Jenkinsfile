@@ -37,7 +37,8 @@ pipeline {
                         echo "Branch build, not PR - skipping merge"
                         return
                     }
-                    def report = readJSON file: 'evaluation_report.json'
+                    def reportText = readFile file: 'evaluation_report.json'
+                    def report = new groovy.json.JsonSlurperClassic().parseText(reportText)
                     def score = report.score.toInteger()
                     echo "Score: ${score}"
                     if (score >= 70) {
