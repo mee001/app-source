@@ -3,7 +3,7 @@ pipeline {
 
     environment {
         OWNER = 'mee001'
-        REPO_NAME = 'repo1-app'
+        REPO_NAME = 'app-source'
         GITHUB_TOKEN = credentials('github-token')
     }
 
